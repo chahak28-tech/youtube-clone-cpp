@@ -38,7 +38,9 @@ window.ytShowToast = (msg) => {
 
 let ytNavAbort = null;
 let ytProgressTimer = null;
+let ytFakeLoadTimer = null;
 const ytCategoryCache = new Map();
+const YT_FAKE_RELOAD_MS = 220;
 
 function ytStartProgress() {
     let bar = document.getElementById('yt-progress-bar');
@@ -53,8 +55,8 @@ function ytStartProgress() {
     bar.style.width = '0%';
     bar.classList.add('active');
     requestAnimationFrame(() => {
-        bar.style.transition = 'width 0.35s ease, opacity 0.2s ease';
-        bar.style.width = '72%';
+        bar.style.transition = 'width 0.35s ease, opacity 0.18s ease';
+        bar.style.width = '78%';
     });
 }
 
@@ -65,14 +67,14 @@ function ytDoneProgress() {
     if (ytProgressTimer) clearTimeout(ytProgressTimer);
     ytProgressTimer = setTimeout(() => {
         bar.classList.remove('active');
-        setTimeout(() => { bar.style.width = '0%'; }, 200);
-    }, 180);
+        setTimeout(() => { bar.style.width = '0%'; }, 180);
+    }, 160);
 }
 
 function ytSkeletonGridHtml(count = 12) {
     let html = '';
     for (let i = 0; i < count; i++) {
-        html += `<div class="yt-skeleton-card">
+        html += `<div class="yt-skeleton-card" aria-hidden="true">
             <div class="yt-skel-thumb yt-skel-shimmer"></div>
             <div class="yt-skel-info">
                 <div class="yt-skel-avatar yt-skel-shimmer"></div>
@@ -110,10 +112,39 @@ function ytEnsureSentinel(container, mode, cat, q, nextToken) {
     }
 }
 
-async function ytDispatchForm(actionName, payload = {}, scrollTop = false) {
+function ytShowMainSkeleton() {
+    const main = document.querySelector('.yt-main');
+    if (!main) return;
+    const chips = document.getElementById('yt-chips-bar');
+    if (chips) {
+        const grid = document.getElementById('yt-video-grid');
+        if (grid) {
+            grid.innerHTML = ytSkeletonGridHtml(12);
+        } else {
+            const list = document.getElementById('yt-search-list');
+            if (list) list.innerHTML = '';
+            const wrap = document.createElement('div');
+            wrap.className = 'yt-video-grid';
+            wrap.id = 'yt-video-grid';
+            wrap.innerHTML = ytSkeletonGridHtml(12);
+            chips.insertAdjacentElement('afterend', wrap);
+        }
+        const sentinel = document.getElementById('yt-scroll-sentinel');
+        if (sentinel) sentinel.remove();
+    } else {
+        main.innerHTML = '<div class="yt-video-grid" id="yt-video-grid">' + ytSkeletonGridHtml(12) + '</div>';
+    }
+}
+
+async function ytDispatchForm(actionName, payload = {}, scrollTop = false, showSkeleton = false) {
     if (ytNavAbort) ytNavAbort.abort();
+    if (ytFakeLoadTimer) { clearTimeout(ytFakeLoadTimer); ytFakeLoadTimer = null; }
     ytNavAbort = new AbortController();
     ytStartProgress();
+    if (showSkeleton) {
+        ytShowMainSkeleton();
+        if (scrollTop) window.scrollTo({ top: 0, behavior: 'instant' });
+    }
     try {
         const res = await fetch('/nova/form/' + actionName, {
             method: 'POST',
@@ -170,39 +201,46 @@ async function ytDispatchAction(actionName) {
     }
 }
 
-window.ytGo = (mode) => ytDispatchForm('nav_go', { mode }, true);
+window.ytGo = (mode) => ytDispatchForm('nav_go', { mode }, true, mode !== 'watch');
 
-// Instant YouTube-style category switching (0ms active chip + cache + shimmer skeletons)
+// Instant YouTube-style category switching (0ms chip + flat skeleton grid + top red bar + cache)
 window.ytCategory = async (categoryId) => {
     const grid = document.getElementById('yt-video-grid');
-    // If we're not currently on the home grid view, fall back to full view switch
     if (!grid) {
-        return ytDispatchForm('select_category', { category_id: categoryId }, true);
+        return ytDispatchForm('select_category', { category_id: categoryId }, true, true);
     }
 
-    // 1. Instant 0ms active chip highlight
+    // Cancel any previous in-flight category switch
+    if (ytNavAbort) ytNavAbort.abort();
+    if (ytFakeLoadTimer) { clearTimeout(ytFakeLoadTimer); ytFakeLoadTimer = null; }
+    ytNavAbort = new AbortController();
+
+    // 1. Instant 0ms active chip highlight + scroll top
     document.querySelectorAll('.yt-chip[data-cat-id]').forEach(btn => {
         btn.classList.toggle('active', btn.getAttribute('data-cat-id') === categoryId);
     });
     window.scrollTo({ top: 0, behavior: 'instant' });
 
-    // 2. Instant 0ms swap from client-side cache if already visited
-    if (ytCategoryCache.has(categoryId)) {
-        const cached = ytCategoryCache.get(categoryId);
-        grid.innerHTML = cached.html;
-        ytEnsureSentinel(grid, 'home', categoryId, '', cached.nextPageToken);
-        ytSetupInfiniteScroll();
-        return;
-    }
-
-    // 3. Cancel any previous in-flight category request
-    if (ytNavAbort) ytNavAbort.abort();
-    ytNavAbort = new AbortController();
-
-    // 4. Instant shimmer skeletons + YouTube red top progress bar
+    // 2. Always show YouTube-style flat skeleton reload grid + red top bar immediately
+    const oldSentinel = document.getElementById('yt-scroll-sentinel');
+    if (oldSentinel) oldSentinel.remove();
     grid.innerHTML = ytSkeletonGridHtml(12);
     ytStartProgress();
 
+    // 3. If cached, reveal after a crisp brief reload transition (feels like real YouTube!)
+    if (ytCategoryCache.has(categoryId)) {
+        const cached = ytCategoryCache.get(categoryId);
+        ytFakeLoadTimer = setTimeout(() => {
+            grid.innerHTML = cached.html;
+            ytEnsureSentinel(grid, 'home', categoryId, '', cached.nextPageToken);
+            ytSetupInfiniteScroll();
+            ytDoneProgress();
+            ytFakeLoadTimer = null;
+        }, YT_FAKE_RELOAD_MS);
+        return;
+    }
+
+    // 4. Otherwise fetch fresh category page from server
     try {
         const params = new URLSearchParams({ mode: 'home', cat: categoryId, q: '', pageToken: '' });
         const res = await fetch('/api/more-videos?' + params.toString(), {

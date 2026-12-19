@@ -95,20 +95,19 @@ button, input {
 }
 
 /* ============================================================================
-   YOUTUBE TOP RED PROGRESS BAR & SHIMMER SKELETONS (Instant Feel)
+   YOUTUBE TOP RED PROGRESS BAR & EXACT FLAT SKELETON GRID
    ============================================================================ */
 .yt-progress-bar {
   position: fixed;
   top: 0;
   left: 0;
-  height: 2.5px;
+  height: 2px;
   width: 0%;
   background: var(--yt-red);
   z-index: 9999;
   opacity: 0;
   pointer-events: none;
-  transition: width 0.25s ease, opacity 0.2s ease;
-  box-shadow: 0 0 8px rgba(255, 0, 0, 0.55);
+  transition: width 0.25s ease, opacity 0.18s ease;
 }
 .yt-progress-bar.active {
   opacity: 1;
@@ -120,14 +119,11 @@ button, input {
   pointer-events: none;
 }
 .yt-skel-shimmer {
-  background: linear-gradient(
-    90deg,
-    var(--yt-surface) 25%,
-    var(--yt-surface-hover) 50%,
-    var(--yt-surface) 75%
-  );
-  background-size: 200% 100%;
-  animation: yt-shimmer 1.25s ease-in-out infinite;
+  background: #2e2e2e;
+  animation: yt-skel-pulse 1.6s ease-in-out infinite;
+}
+[data-theme="light"] .yt-skel-shimmer {
+  background: #e5e5e5;
 }
 .yt-skel-thumb {
   width: 100%;
@@ -138,6 +134,7 @@ button, input {
   display: flex;
   gap: 12px;
   padding-top: 12px;
+  align-items: flex-start;
 }
 .yt-skel-avatar {
   width: 36px;
@@ -149,22 +146,22 @@ button, input {
   flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
   padding-top: 2px;
 }
 .yt-skel-line {
-  height: 14px;
-  border-radius: 4px;
-  width: 92%;
+  height: 16px;
+  border-radius: 2px;
+  width: 82%;
 }
 .yt-skel-line.short {
-  width: 60%;
-  height: 12px;
+  width: 52%;
+  height: 14px;
 }
 
-@keyframes yt-shimmer {
-  0%   { background-position: 200% 0; }
-  100% { background-position: -200% 0; }
+@keyframes yt-skel-pulse {
+  0%, 100% { opacity: 1; }
+  50%      { opacity: 0.72; }
 }
 
 /* ============================================================================
@@ -550,8 +547,24 @@ button, input {
    ============================================================================ */
 .yt-video-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 32px 16px;
+}
+
+@media (max-width: 1360px) {
+  .yt-video-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 980px) {
+  .yt-video-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 620px) {
+  .yt-video-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 .yt-video-card {
