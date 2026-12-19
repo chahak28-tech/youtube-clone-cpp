@@ -1,6 +1,7 @@
 # Environment variables & secrets (NEVER commit!)
 .env
 .env.local
+.env.production
 .env.*.local
 !.env.example
 
