@@ -1,0 +1,20 @@
+{
+  "name": "my-app",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts/dev-watcher.js",
+    "build": "node scripts/bundle-vendor.js && cmake --build build",
+    "bundle": "node scripts/bundle-vendor.js",
+    "postinstall": "node scripts/bundle-vendor.js",
+    "start": "nova run",
+    "test": "python ../scripts/run-all-tests.py"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  },
+  "dependencies": {
+    "canvas-confetti": "^1.9.4",
+    "dayjs": "^1.11.23"
+  }
+}

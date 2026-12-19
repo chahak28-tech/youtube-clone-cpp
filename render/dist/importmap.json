@@ -1,0 +1,6 @@
+{
+  "imports": {
+    "canvas-confetti": "/dist/vendor/canvas-confetti.js",
+    "dayjs": "/dist/vendor/dayjs.js"
+  }
+}
