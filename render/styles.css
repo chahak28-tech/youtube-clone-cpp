@@ -95,6 +95,79 @@ button, input {
 }
 
 /* ============================================================================
+   YOUTUBE TOP RED PROGRESS BAR & SHIMMER SKELETONS (Instant Feel)
+   ============================================================================ */
+.yt-progress-bar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  height: 2.5px;
+  width: 0%;
+  background: var(--yt-red);
+  z-index: 9999;
+  opacity: 0;
+  pointer-events: none;
+  transition: width 0.25s ease, opacity 0.2s ease;
+  box-shadow: 0 0 8px rgba(255, 0, 0, 0.55);
+}
+.yt-progress-bar.active {
+  opacity: 1;
+}
+
+.yt-skeleton-card {
+  display: flex;
+  flex-direction: column;
+  pointer-events: none;
+}
+.yt-skel-shimmer {
+  background: linear-gradient(
+    90deg,
+    var(--yt-surface) 25%,
+    var(--yt-surface-hover) 50%,
+    var(--yt-surface) 75%
+  );
+  background-size: 200% 100%;
+  animation: yt-shimmer 1.25s ease-in-out infinite;
+}
+.yt-skel-thumb {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 12px;
+}
+.yt-skel-info {
+  display: flex;
+  gap: 12px;
+  padding-top: 12px;
+}
+.yt-skel-avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.yt-skel-lines {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 2px;
+}
+.yt-skel-line {
+  height: 14px;
+  border-radius: 4px;
+  width: 92%;
+}
+.yt-skel-line.short {
+  width: 60%;
+  height: 12px;
+}
+
+@keyframes yt-shimmer {
+  0%   { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+/* ============================================================================
    MASTHEAD (56px fixed header)
    ============================================================================ */
 .yt-header {

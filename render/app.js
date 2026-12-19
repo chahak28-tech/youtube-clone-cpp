@@ -36,7 +36,84 @@ window.ytShowToast = (msg) => {
     toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
 };
 
+let ytNavAbort = null;
+let ytProgressTimer = null;
+const ytCategoryCache = new Map();
+
+function ytStartProgress() {
+    let bar = document.getElementById('yt-progress-bar');
+    if (!bar) {
+        bar = document.createElement('div');
+        bar.id = 'yt-progress-bar';
+        bar.className = 'yt-progress-bar';
+        document.body.appendChild(bar);
+    }
+    if (ytProgressTimer) clearTimeout(ytProgressTimer);
+    bar.style.transition = 'none';
+    bar.style.width = '0%';
+    bar.classList.add('active');
+    requestAnimationFrame(() => {
+        bar.style.transition = 'width 0.35s ease, opacity 0.2s ease';
+        bar.style.width = '72%';
+    });
+}
+
+function ytDoneProgress() {
+    const bar = document.getElementById('yt-progress-bar');
+    if (!bar) return;
+    bar.style.width = '100%';
+    if (ytProgressTimer) clearTimeout(ytProgressTimer);
+    ytProgressTimer = setTimeout(() => {
+        bar.classList.remove('active');
+        setTimeout(() => { bar.style.width = '0%'; }, 200);
+    }, 180);
+}
+
+function ytSkeletonGridHtml(count = 12) {
+    let html = '';
+    for (let i = 0; i < count; i++) {
+        html += `<div class="yt-skeleton-card">
+            <div class="yt-skel-thumb yt-skel-shimmer"></div>
+            <div class="yt-skel-info">
+                <div class="yt-skel-avatar yt-skel-shimmer"></div>
+                <div class="yt-skel-lines">
+                    <div class="yt-skel-line yt-skel-shimmer"></div>
+                    <div class="yt-skel-line short yt-skel-shimmer"></div>
+                </div>
+            </div>
+        </div>`;
+    }
+    return html;
+}
+
+function ytEnsureSentinel(container, mode, cat, q, nextToken) {
+    const existing = document.getElementById('yt-scroll-sentinel');
+    if (!nextToken) {
+        if (existing) existing.remove();
+        return;
+    }
+    if (existing) {
+        existing.setAttribute('data-mode', mode);
+        existing.setAttribute('data-cat', cat);
+        existing.setAttribute('data-q', q);
+        existing.setAttribute('data-next-token', nextToken);
+    } else if (container && container.parentNode) {
+        const s = document.createElement('div');
+        s.id = 'yt-scroll-sentinel';
+        s.className = 'yt-scroll-sentinel';
+        s.setAttribute('data-mode', mode);
+        s.setAttribute('data-cat', cat);
+        s.setAttribute('data-q', q);
+        s.setAttribute('data-next-token', nextToken);
+        s.innerHTML = '<div class="yt-spinner" aria-label="Loading more videos"></div>';
+        container.parentNode.appendChild(s);
+    }
+}
+
 async function ytDispatchForm(actionName, payload = {}, scrollTop = false) {
+    if (ytNavAbort) ytNavAbort.abort();
+    ytNavAbort = new AbortController();
+    ytStartProgress();
     try {
         const res = await fetch('/nova/form/' + actionName, {
             method: 'POST',
@@ -45,7 +122,8 @@ async function ytDispatchForm(actionName, payload = {}, scrollTop = false) {
                 'X-Nova-Target': 'yt-app'
             },
             body: JSON.stringify(payload),
-            credentials: 'same-origin'
+            credentials: 'same-origin',
+            signal: ytNavAbort.signal
         });
         if (!res.ok) {
             window.ytShowToast('Action failed (' + res.status + ')');
@@ -63,8 +141,11 @@ async function ytDispatchForm(actionName, payload = {}, scrollTop = false) {
             ytSetupInfiniteScroll();
         }
     } catch (err) {
+        if (err && err.name === 'AbortError') return;
         console.error('[YouTube] Wire error:', err);
         window.ytShowToast('Connection error');
+    } finally {
+        ytDoneProgress();
     }
 }
 
@@ -90,7 +171,63 @@ async function ytDispatchAction(actionName) {
 }
 
 window.ytGo = (mode) => ytDispatchForm('nav_go', { mode }, true);
-window.ytCategory = (categoryId) => ytDispatchForm('select_category', { category_id: categoryId }, true);
+
+// Instant YouTube-style category switching (0ms active chip + cache + shimmer skeletons)
+window.ytCategory = async (categoryId) => {
+    const grid = document.getElementById('yt-video-grid');
+    // If we're not currently on the home grid view, fall back to full view switch
+    if (!grid) {
+        return ytDispatchForm('select_category', { category_id: categoryId }, true);
+    }
+
+    // 1. Instant 0ms active chip highlight
+    document.querySelectorAll('.yt-chip[data-cat-id]').forEach(btn => {
+        btn.classList.toggle('active', btn.getAttribute('data-cat-id') === categoryId);
+    });
+    window.scrollTo({ top: 0, behavior: 'instant' });
+
+    // 2. Instant 0ms swap from client-side cache if already visited
+    if (ytCategoryCache.has(categoryId)) {
+        const cached = ytCategoryCache.get(categoryId);
+        grid.innerHTML = cached.html;
+        ytEnsureSentinel(grid, 'home', categoryId, '', cached.nextPageToken);
+        ytSetupInfiniteScroll();
+        return;
+    }
+
+    // 3. Cancel any previous in-flight category request
+    if (ytNavAbort) ytNavAbort.abort();
+    ytNavAbort = new AbortController();
+
+    // 4. Instant shimmer skeletons + YouTube red top progress bar
+    grid.innerHTML = ytSkeletonGridHtml(12);
+    ytStartProgress();
+
+    try {
+        const params = new URLSearchParams({ mode: 'home', cat: categoryId, q: '', pageToken: '' });
+        const res = await fetch('/api/more-videos?' + params.toString(), {
+            credentials: 'same-origin',
+            signal: ytNavAbort.signal
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data && data.html) {
+            ytCategoryCache.set(categoryId, {
+                html: data.html,
+                nextPageToken: data.nextPageToken || ''
+            });
+            grid.innerHTML = data.html;
+            ytEnsureSentinel(grid, 'home', categoryId, '', data.nextPageToken || '');
+            ytSetupInfiniteScroll();
+        }
+    } catch (err) {
+        if (err && err.name === 'AbortError') return;
+        console.error('[YouTube] Category switch error:', err);
+        window.ytShowToast('Failed to load category');
+    } finally {
+        ytDoneProgress();
+    }
+};
 window.ytSearch = (q) => ytDispatchForm('search_videos', { q }, true);
 window.ytWatch = (videoId) => ytDispatchForm('watch_video', { video_id: videoId }, true);
 window.ytToggleSidebar = () => ytDispatchAction('toggle_sidebar');
@@ -251,8 +388,25 @@ function ytSetupInfiniteScroll() {
     ytScrollObserver.observe(sentinel);
 }
 
+function ytSeedInitialCache() {
+    const grid = document.getElementById('yt-video-grid');
+    const sentinel = document.getElementById('yt-scroll-sentinel');
+    const activeChip = document.querySelector('.yt-chip.active[data-cat-id]');
+    if (grid && activeChip) {
+        const catId = activeChip.getAttribute('data-cat-id') || '0';
+        const nextToken = sentinel ? (sentinel.getAttribute('data-next-token') || '') : '';
+        if (!ytCategoryCache.has(catId)) {
+            ytCategoryCache.set(catId, { html: grid.innerHTML, nextPageToken: nextToken });
+        }
+    }
+}
+
 if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', ytSetupInfiniteScroll);
+    document.addEventListener('DOMContentLoaded', () => {
+        ytSeedInitialCache();
+        ytSetupInfiniteScroll();
+    });
 } else {
+    ytSeedInitialCache();
     ytSetupInfiniteScroll();
 }

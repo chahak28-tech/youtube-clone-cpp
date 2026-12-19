@@ -510,10 +510,10 @@ public:
     }
 
     void renderChips(np::NovaBuilder& np, const std::string& activeCat) {
-        np << "<div class=\"yt-chips-bar\">";
+        np << "<div class=\"yt-chips-bar\" id=\"yt-chips-bar\">";
         for (const auto& cat : YouTubeService::getCategories()) {
             std::string cls = (cat.id == activeCat) ? "yt-chip active" : "yt-chip";
-            np << "<button type=\"button\" class=\"" + cls + "\" onclick=\"window.ytCategory('" + cat.id + "')\">"
+            np << "<button type=\"button\" class=\"" + cls + "\" data-cat-id=\"" + cat.id + "\" onclick=\"window.ytCategory('" + cat.id + "')\">"
                << np::escapeHtml(cat.label) + "</button>";
         }
         np << "</div>";
@@ -806,6 +806,7 @@ public:
         if (mode == "watch") shellCls += " yt-shell-watch";
 
         np << "<div class=\"" + shellCls + "\">";
+        np << "<div id=\"yt-progress-bar\" class=\"yt-progress-bar\"></div>";
         renderMasthead(np, query);
         np << "  <div class=\"yt-body\">";
         renderSidebar(np, mode, isOpen);
