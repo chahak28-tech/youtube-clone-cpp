@@ -201,7 +201,13 @@ async function ytDispatchAction(actionName) {
     }
 }
 
-window.ytGo = (mode) => ytDispatchForm('nav_go', { mode }, true, mode !== 'watch');
+window.ytGo = (mode) => {
+    document.querySelectorAll('.yt-nav-item').forEach(btn => {
+        const oc = btn.getAttribute('onclick') || '';
+        btn.classList.toggle('active', oc.includes("ytGo('" + mode + "')"));
+    });
+    return ytDispatchForm('nav_go', { mode }, true, mode !== 'watch');
+};
 
 // Instant YouTube-style category switching (0ms chip + flat skeleton grid + top red bar + cache)
 window.ytCategory = async (categoryId) => {

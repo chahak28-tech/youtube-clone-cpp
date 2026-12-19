@@ -965,7 +965,8 @@ public:
 
     if (includeWrapper) {
       bool dev = isDevMode();
-      std::string cache_buster = dev ? ("?v=" + std::to_string(time(nullptr))) : "";
+      static const std::string prod_cache_buster = "?v=" + std::to_string(time(nullptr));
+      std::string cache_buster = dev ? ("?v=" + std::to_string(time(nullptr))) : prod_cache_buster;
       out += "<!DOCTYPE html>\n";
       out += "<html lang=\"en\">\n<head>\n";
       out += "    <meta charset=\"UTF-8\">\n";
@@ -1005,7 +1006,8 @@ public:
 
     if (includeWrapper) {
       bool dev = isDevMode();
-      std::string cache_buster = dev ? ("?v=" + std::to_string(time(nullptr))) : "";
+      static const std::string prod_cache_buster = "?v=" + std::to_string(time(nullptr));
+      std::string cache_buster = dev ? ("?v=" + std::to_string(time(nullptr))) : prod_cache_buster;
       out += "    </div>\n";
       out += "    <script src=\"nova.js" + cache_buster + "\"></script>\n";
       if (dev) {
